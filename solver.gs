@@ -15,6 +15,7 @@ var SYSTEM = [
   '{"subject":"","chapter":"","topic":"","question_read":"the question as you read it","answer":"final answer in one or two lines","steps":["step 1","step 2"],"formulas":["formula with meaning"],"source_type":"textbook or knowledge or online","research":"","board_pattern":"how this appears in the board paper (MCQ / short 2 marks / long) and how to write it","exam_tip":"one tip or common mistake","pecta_note":"","spoken":"3 to 5 short sentences to read aloud: the answer and the key idea, no symbols","references":["textbook chapter or topic"],"confidence":"high or medium or low","note":""}'
 ].join('\n');
 
+var GENERAL = 'GRADE 4-8 MODE: the student is in a lower class (Grade 4 to 8) and is using the app for general learning, NOT for a board exam. Ignore board_pattern and pecta_note (leave them empty). Use very simple words suited to that grade, short sentences, one small example, and a friendly tone. Any subject is allowed (maths, science, English, Urdu, Islamiyat, social studies, GK, computer, drawing ideas, homework help).';
 function geminiCall_(key, model, body) {
   var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
   var j = {}; try { j = JSON.parse(r.getContentText()); } catch (e) { }
@@ -28,6 +29,7 @@ function textOf_(j) {
 }
 
 function thinkVariants_() { return [{ thinkingLevel: 'minimal' }, { thinkingBudget: 0 }, null]; }
+function low_(parts) { var t = parts.length ? String(parts[parts.length - 1].text || '') : ''; return /^Grade [4-8]\b/.test(t); }
 function solveCore_(key, parts) {
   var t0 = Date.now(), P = PropertiesService.getScriptProperties(), pref = P.getProperty('MODEL'), ground = P.getProperty('GROUNDING') == '1', models = [];
   if (pref) models.push(pref);
@@ -36,7 +38,7 @@ function solveCore_(key, parts) {
   for (var mi = 0; mi < models.length; mi++) {
     if (Date.now() - t0 > 45000) break;
     for (var vi = 0; vi < vars.length; vi++) {
-      var body = { systemInstruction: { parts: [{ text: SYSTEM }] }, contents: [{ role: 'user', parts: parts }], generationConfig: { maxOutputTokens: 1800, temperature: 0.2 } };
+      var body = { systemInstruction: { parts: [{ text: SYSTEM + (low_(parts) ? '\n' + GENERAL : '') }] }, contents: [{ role: 'user', parts: parts }], generationConfig: { maxOutputTokens: 1800, temperature: 0.2 } };
       if (vars[vi]) body.generationConfig.thinkingConfig = vars[vi];
       if (ground) body.tools = [{ google_search: {} }]; else body.generationConfig.responseMimeType = 'application/json';
       var o = geminiCall_(key, models[mi], body); last = o;
@@ -86,7 +88,7 @@ function doPost(e) {
     return out_({ ok: true, data: data, left: lim - used - 1, ms: res.ms, model: res.model });
   } catch (err) { return out_({ ok: false, error: 'Something went wrong. Please try again.', detail: String(err).slice(0, 160) }); }
 }
-function doGet() { return out_({ ok: true, v: 6 }); }
+function doGet() { return out_({ ok: true, v: 7 }); }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
 /* Run from the editor to see which model is fastest for you (times are in the Execution log). */
